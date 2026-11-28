@@ -65,6 +65,8 @@ void JkBmsBle::onResult(const NimBLEAdvertisedDevice *dev) {
     Serial.printf("[BLE] Target: %s '%s'\n", addr.c_str(), name.c_str());
     target_ = dev->getAddress();
     targetFound_ = true;
+    // NimBLE 2.x does not call onScanEnd() after stop(), so advance here
+    setState(State::Connect);
     NimBLEDevice::getScan()->stop();
   }
 }

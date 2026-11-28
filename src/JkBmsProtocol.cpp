@@ -112,6 +112,7 @@ bool decodeCellInfo(const uint8_t *f, Protocol proto, CellInfo &o) {
 
   const bool is32 = proto == Protocol::JK02_32S;
   const size_t ofs = is32 ? 16 : 0;        // 32S frames hold 8 extra cells (16 bytes) up front
+  const size_t ofs2 = ofs * 2;              // fields after the resistance block shift by 32 (16 more resistance bytes)
   const uint8_t slots = is32 ? 32 : 24;
 
   // 6..: cell voltages (mV), then enabled-cells bitmask
@@ -128,33 +129,33 @@ bool decodeCellInfo(const uint8_t *f, Protocol proto, CellInfo &o) {
   o.maxCellIdx = f[62 + ofs] + 1;
   o.minCellIdx = f[63 + ofs] + 1;
 
-  o.totalV   = u32(f, 118 + ofs) * 0.001f;
-  o.currentA = s32(f, 126 + ofs) * 0.001f;
+  o.totalV   = u32(f, 118 + ofs2) * 0.001f;
+  o.currentA = s32(f, 126 + ofs2) * 0.001f;
   o.powerW   = o.totalV * o.currentA;
 
-  o.temp1 = s16(f, 130 + ofs) * 0.1f;
-  o.temp2 = s16(f, 132 + ofs) * 0.1f;
+  o.temp1 = s16(f, 130 + ofs2) * 0.1f;
+  o.temp2 = s16(f, 132 + ofs2) * 0.1f;
   if (is32) {
     o.mosTemp = s16(f, 112 + ofs) * 0.1f;
-    o.alarms  = (uint16_t(f[134 + ofs]) << 8) | f[135 + ofs];
+    o.alarms  = (uint16_t(f[134 + ofs2]) << 8) | f[135 + ofs2];
   } else {
-    o.mosTemp = s16(f, 134 + ofs) * 0.1f;
-    o.alarms  = (uint16_t(f[136 + ofs]) << 8) | f[137 + ofs];
+    o.mosTemp = s16(f, 134 + ofs2) * 0.1f;
+    o.alarms  = (uint16_t(f[136 + ofs2]) << 8) | f[137 + ofs2];
   }
 
-  o.balanceCurrentA = s16(f, 138 + ofs) * 0.001f;
-  o.balanceAction   = f[140 + ofs];
-  o.soc             = f[141 + ofs];
-  o.remainAh        = u32(f, 142 + ofs) * 0.001f;
-  o.nominalAh       = u32(f, 146 + ofs) * 0.001f;
-  o.cycles          = u32(f, 150 + ofs);
-  o.cycleAh         = u32(f, 154 + ofs) * 0.001f;
-  o.soh             = f[158 + ofs];
-  o.runtimeS        = u32(f, 162 + ofs);
-  o.charging        = f[166 + ofs] != 0;
-  o.discharging     = f[167 + ofs] != 0;
-  o.precharging     = f[168 + ofs] != 0;
-  o.balancing       = f[169 + ofs] != 0;
+  o.balanceCurrentA = s16(f, 138 + ofs2) * 0.001f;
+  o.balanceAction   = f[140 + ofs2];
+  o.soc             = f[141 + ofs2];
+  o.remainAh        = u32(f, 142 + ofs2) * 0.001f;
+  o.nominalAh       = u32(f, 146 + ofs2) * 0.001f;
+  o.cycles          = u32(f, 150 + ofs2);
+  o.cycleAh         = u32(f, 154 + ofs2) * 0.001f;
+  o.soh             = f[158 + ofs2];
+  o.runtimeS        = u32(f, 162 + ofs2);
+  o.charging        = f[166 + ofs2] != 0;
+  o.discharging     = f[167 + ofs2] != 0;
+  o.precharging     = f[168 + ofs2] != 0;
+  o.balancing       = f[169 + ofs2] != 0;
 
   o.updatedMs = millis();
   o.valid = true;
