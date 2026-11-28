@@ -14,5 +14,7 @@ void begin(const char *ssid, const char *password, const char *scriptUrl, const 
 void publish(const jk::CellInfo &cells);
 
 bool wifiConnected();
+uint32_t okCount();
+uint32_t failCount();
 
 }  // namespace SheetUploader

@@ -17,6 +17,7 @@ const SHEET_NAME = 'Data';
 
 const COLUMNS = [
   ['Timestamp', null],
+  ['Reason', 'reason'],
   ['Voltage (V)', 'voltage'],
   ['Current (A)', 'current'],
   ['Power (W)', 'power'],
@@ -52,6 +53,12 @@ function doPost(e) {
       const ss = SpreadsheetApp.getActiveSpreadsheet();
       const sheet = ss.getSheetByName(SHEET_NAME) || ss.insertSheet(SHEET_NAME);
       const cells = Array.isArray(d.cells) ? d.cells : [];
+
+      // Sheets created before the Reason column existed: insert it as column B so old rows stay aligned
+      if (sheet.getLastRow() > 0 && sheet.getRange(1, 2).getValue() !== 'Reason') {
+        sheet.insertColumnAfter(1);
+        sheet.getRange(1, 2).setValue('Reason');
+      }
 
       // Header row: fixed columns + one column per cell (grows if more cells appear)
       const width = COLUMNS.length + cells.length;

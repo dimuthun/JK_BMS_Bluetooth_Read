@@ -4,6 +4,8 @@
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 
+#include "config.h"
+
 namespace SheetUploader {
 
 static constexpr uint32_t MAX_DATA_AGE_MS = 30000;   // don't upload stale readings
@@ -13,6 +15,7 @@ static constexpr uint16_t HTTP_TIMEOUT_MS = 15000;
 static String ssid_, password_, url_, token_;
 static uint32_t intervalMs_ = 60000;
 static QueueHandle_t latest_ = nullptr;   // length-1 mailbox holding the newest CellInfo
+static volatile uint32_t okCount_ = 0, failCount_ = 0;
 
 static void ensureWifi() {
   if (WiFi.status() == WL_CONNECTED) return;
@@ -24,7 +27,29 @@ static void ensureWifi() {
   WiFi.begin(ssid_.c_str(), password_.c_str());
 }
 
-static String buildJson(const jk::CellInfo &c) {
+// Returns a short reason if `now` differs enough from the last uploaded reading, else "".
+static String changeReason(const jk::CellInfo &now, const jk::CellInfo &last) {
+  String r;
+  auto add = [&](const char *what) {
+    if (r.length()) r += ',';
+    r += what;
+  };
+  if (EVENT_CURRENT_DELTA_A > 0 && fabsf(now.currentA - last.currentA) >= EVENT_CURRENT_DELTA_A) add("current");
+  if (EVENT_VOLTAGE_DELTA_V > 0 && fabsf(now.totalV - last.totalV) >= EVENT_VOLTAGE_DELTA_V) add("voltage");
+  if (EVENT_SOC_DELTA > 0 && abs(int(now.soc) - int(last.soc)) >= EVENT_SOC_DELTA) add("soc");
+  if (EVENT_TEMP_DELTA_C > 0 &&
+      (fabsf(now.temp1 - last.temp1) >= EVENT_TEMP_DELTA_C || fabsf(now.temp2 - last.temp2) >= EVENT_TEMP_DELTA_C ||
+       fabsf(now.mosTemp - last.mosTemp) >= EVENT_TEMP_DELTA_C))
+    add("temp");
+  if (EVENT_CELL_DELTA_V > 0 && fabsf(now.deltaCellV - last.deltaCellV) >= EVENT_CELL_DELTA_V) add("cell_delta");
+  if (EVENT_ON_STATE_CHANGE) {
+    if (now.alarms != last.alarms) add("alarm");
+    if (now.charging != last.charging || now.discharging != last.discharging) add("mosfet");
+  }
+  return r;
+}
+
+static String buildJson(const jk::CellInfo &c, const String &reason) {
   String j;
   j.reserve(900);
   char buf[96];
@@ -39,6 +64,8 @@ static String buildJson(const jk::CellInfo &c) {
 
   j += "{\"token\":\"";
   j += token_;
+  j += "\",\"reason\":\"";
+  j += reason;
   j += "\",";
   addF("voltage", c.totalV, 3);
   addF("current", c.currentA, 3);
@@ -71,7 +98,7 @@ static String buildJson(const jk::CellInfo &c) {
   return j;
 }
 
-static bool upload(const jk::CellInfo &c) {
+static bool upload(const jk::CellInfo &c, const String &reason) {
   WiFiClientSecure client;
   client.setInsecure();   // no CA pinning: Google rotates certificates; data is not sensitive
 
@@ -89,7 +116,7 @@ static bool upload(const jk::CellInfo &c) {
   const char *keep[] = {"Location"};
   http.collectHeaders(keep, 1);
 
-  String body = buildJson(c);
+  String body = buildJson(c, reason);
   int code = http.POST(body);
   String resp;
   if (code == 302 || code == 303) {
@@ -112,25 +139,40 @@ static bool upload(const jk::CellInfo &c) {
   resp.trim();
   if (resp.length() > 120) resp = resp.substring(0, 120) + "...";
   bool ok = code == 200 && resp.indexOf("\"ok\"") >= 0;
-  Serial.printf("[SHEET] Upload %s (HTTP %d) %s\n", ok ? "OK" : "FAILED", code, resp.c_str());
+  if (ok) okCount_++;
+  else failCount_++;
+  Serial.printf("[SHEET] Upload %s [%s] (HTTP %d) %s\n", ok ? "OK" : "FAILED", reason.c_str(), code, resp.c_str());
   return ok;
 }
 
 static void task(void *) {
   uint32_t lastUpload = 0;
   bool first = true;
+  static jk::CellInfo c, last;   // static: keep ~600 bytes off the task stack
   for (;;) {
     ensureWifi();
 
-    if (WiFi.status() == WL_CONNECTED && (first || millis() - lastUpload >= intervalMs_)) {
-      jk::CellInfo c;
-      if (xQueuePeek(latest_, &c, 0) == pdTRUE && c.valid && millis() - c.updatedMs < MAX_DATA_AGE_MS) {
-        upload(c);
+    if (WiFi.status() == WL_CONNECTED && xQueuePeek(latest_, &c, 0) == pdTRUE && c.valid &&
+        millis() - c.updatedMs < MAX_DATA_AGE_MS) {
+      const uint32_t since = millis() - lastUpload;
+      String reason;
+      if (first) reason = "startup";
+      else if (since >= intervalMs_) reason = "interval";
+      else if (since >= EVENT_MIN_GAP_MS) {
+        reason = changeReason(c, last);
+        if (reason.length()) reason = "event:" + reason;
+      }
+
+      if (reason.length()) {
+        upload(c, reason);
+        // Baseline for change detection is the last row we *tried* to send, so a failed
+        // event upload is not retried every 10 s; the interval upload still follows.
+        last = c;
         lastUpload = millis();
         first = false;
       }
-      // else: no fresh BMS data yet - try again shortly without resetting the timer
     }
+    // else: no fresh BMS data yet - try again shortly without resetting the timer
     vTaskDelay(pdMS_TO_TICKS(500));
   }
 }
@@ -165,5 +207,7 @@ void publish(const jk::CellInfo &cells) {
 }
 
 bool wifiConnected() { return WiFi.status() == WL_CONNECTED; }
+uint32_t okCount() { return okCount_; }
+uint32_t failCount() { return failCount_; }
 
 }  // namespace SheetUploader

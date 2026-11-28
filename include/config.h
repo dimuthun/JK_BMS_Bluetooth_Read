@@ -36,6 +36,19 @@
 // roughly 20k requests/day, so keep this >= 10 s. 60 s = 1440 rows/day.
 #define UPLOAD_INTERVAL_MS 60000
 
+// Event uploads: a row is sent immediately (without waiting for the interval) when the
+// reading differs from the last uploaded row by at least one of these amounts.
+// Set a threshold to 0 to disable that trigger.
+#define EVENT_CURRENT_DELTA_A 10.0f   // pack current jump (A)
+#define EVENT_VOLTAGE_DELTA_V 2.0f    // pack voltage jump (V)
+#define EVENT_SOC_DELTA       5       // SOC change (%)
+#define EVENT_TEMP_DELTA_C    5.0f    // T1 / T2 / MOS temperature change (C)
+#define EVENT_CELL_DELTA_V    0.05f   // change in cell spread (max - min, V)
+// Alarm bitmask and charge/discharge MOSFET changes always trigger (set to 0 to disable)
+#define EVENT_ON_STATE_CHANGE 1
+// Minimum time between two uploads, so a flapping value can't flood the sheet (ms)
+#define EVENT_MIN_GAP_MS 10000
+
 #if __has_include("secrets.h")
 #include "secrets.h"
 #else

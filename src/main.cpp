@@ -54,12 +54,15 @@ static void printValues() {
                   (unsigned long)s.cellCount, s.cellOvp, s.cellUvp, s.maxChargeA, s.maxDischargeA,
                   s.nominalCapacityAh);
   }
+  Serial.printf("Sheet upload : %lu ok, %lu failed, WiFi %s\n", (unsigned long)SheetUploader::okCount(),
+                (unsigned long)SheetUploader::failCount(), SheetUploader::wifiConnected() ? "up" : "down");
   Serial.printf("Data age     : %lu ms   CRC errors: %lu\n", (unsigned long)(millis() - c.updatedMs),
                 (unsigned long)bms.crcErrors());
 }
 
 void setup() {
   Serial.begin(115200);
+  Serial.setTxTimeoutMs(0);  // never block when no USB host is reading the console
   uint32_t t0 = millis();
   while (!Serial && millis() - t0 < 3000) delay(10);  // wait for USB CDC
   Serial.println("\nJK BMS BLE reader (ESP32-S3)");
