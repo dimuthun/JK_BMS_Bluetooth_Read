@@ -66,6 +66,19 @@ Alarms       : 0x0000
    ```
 6. **Close the JK phone app first.** The BMS accepts only one Bluetooth connection at a time, and it stops advertising while the app is connected.
 
+## Google Sheets logging
+
+The ESP32 can join your WiFi and add a row to a Google Sheet at a fixed interval. Each row holds the timestamp, pack values, temperatures, MOSFET state, alarms and every cell voltage. The upload runs in its own task, so it never holds up the Bluetooth connection.
+
+1. **Create the sheet and script.** Create a Google Sheet, open **Extensions → Apps Script**, paste in [`google_apps_script/Code.gs`](google_apps_script/Code.gs) and save.
+2. **Deploy it.** Choose **Deploy → New deployment → Web app**, with *Execute as: Me* and *Who has access: Anyone*. Authorize it and copy the URL, which ends in `/exec`.
+3. **Add your secrets.** Fill in `WIFI_SSID`, `WIFI_PASSWORD` and `GSHEET_SCRIPT_URL` in `include/secrets.h`. To keep them out of commits, run `git update-index --skip-worktree include/secrets.h`. If you want a shared secret, set `GSHEET_TOKEN` here and `TOKEN` in the script to the same value.
+4. **Set the interval.** Set `UPLOAD_INTERVAL_MS` in `config.h`, then build and upload.
+
+The serial log shows `[WIFI] Connected` and then `[SHEET] Upload OK (HTTP 200)` each time a row is added. Rows go to a tab named `Data`, which is created automatically. Readings older than 30 s are never uploaded, so there are no rows while the BMS is disconnected.
+
+> The ESP32 only works with **2.4 GHz** WiFi. If you change `Code.gs`, redeploy it with **Manage deployments → Edit → New version** so the URL stays the same.
+
 ## Configuration
 
 All the settings are in [`include/config.h`](include/config.h):
@@ -78,6 +91,7 @@ All the settings are in [`include/config.h`](include/config.h):
 | `PRINT_INTERVAL_MS` | `2000` | How often values are printed. |
 | `CELL_INFO_TIMEOUT_MS` | `10000` | How long without data before it asks the BMS again. |
 | `DEBUG_RAW_FRAMES` | `0` | Set to `1` to print every received frame as hex. |
+| `UPLOAD_INTERVAL_MS` | `60000` | How often a row is added to the Google Sheet. Keep it at 10 s or more because of Apps Script quotas. |
 
 While scanning, the serial log prints each named device it finds. You can copy your BMS's MAC from there into `JK_BMS_MAC` so it always connects to that one.
 
@@ -88,6 +102,9 @@ include/config.h          User settings
 src/main.cpp              Serial output and main loop
 src/JkBmsBle.{h,cpp}      BLE client: scan, connect, subscribe, state machine
 src/JkBmsProtocol.{h,cpp} JK02 protocol: commands, frame reassembly, decoders
+src/SheetUploader.{h,cpp} WiFi + Google Sheets upload task
+include/secrets.h         WiFi and script URL (committed empty; fill in locally)
+google_apps_script/Code.gs  Apps Script web app that appends rows to the sheet
 platformio.ini            Board and library configuration
 ```
 

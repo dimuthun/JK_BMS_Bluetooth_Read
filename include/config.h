@@ -27,3 +27,21 @@
 
 // Print every received raw frame as hex (useful for debugging offsets)
 #define DEBUG_RAW_FRAMES 0
+
+// ---------------------------------------------------------------------------
+// Google Sheets upload (WiFi credentials and script URL live in secrets.h)
+// ---------------------------------------------------------------------------
+
+// How often a row is appended to the Google Sheet (ms). Apps Script quotas allow
+// roughly 20k requests/day, so keep this >= 10 s. 60 s = 1440 rows/day.
+#define UPLOAD_INTERVAL_MS 60000
+
+#if __has_include("secrets.h")
+#include "secrets.h"
+#else
+#warning "include/secrets.h not found - Google Sheets upload disabled"
+#define WIFI_SSID ""
+#define WIFI_PASSWORD ""
+#define GSHEET_SCRIPT_URL ""
+#define GSHEET_TOKEN ""
+#endif

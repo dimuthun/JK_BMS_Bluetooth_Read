@@ -2,6 +2,7 @@
 #include <Arduino.h>
 
 #include "JkBmsBle.h"
+#include "SheetUploader.h"
 #include "config.h"
 
 static JkBmsBle bms;
@@ -64,10 +65,18 @@ void setup() {
   Serial.println("\nJK BMS BLE reader (ESP32-S3)");
 
   bms.begin(JK_BMS_MAC, JK_BMS_NAME_PREFIX, static_cast<jk::Protocol>(JK_PROTOCOL_MODE));
+  SheetUploader::begin(WIFI_SSID, WIFI_PASSWORD, GSHEET_SCRIPT_URL, GSHEET_TOKEN, UPLOAD_INTERVAL_MS);
 }
 
 void loop() {
   bms.loop();
+
+  // Hand the newest reading to the uploader task once per second
+  static uint32_t lastPublish = 0;
+  if (millis() - lastPublish >= 1000) {
+    lastPublish = millis();
+    if (bms.cellInfo().valid) SheetUploader::publish(bms.cellInfo());
+  }
 
   static uint32_t lastPrint = 0;
   if (millis() - lastPrint >= PRINT_INTERVAL_MS) {
